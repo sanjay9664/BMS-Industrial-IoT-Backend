@@ -1,0 +1,603 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// AUTH & LOCATION ADAPTER ENTITIES (Standalone / Synced References)
+// ============================================================================
+
+model Tenant {
+  id        String   @id @default(uuid())
+  code      String   @unique
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  users       User[]
+  locations   Location[]
+  clusters    Cluster[]
+  templates   DeviceTemplate[]
+  otaReleases OtaRelease[]
+  auditLogs   AuditLog[]
+
+  @@map("tenants")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  tenantId     String
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         String   @default("ADMIN") // ADMIN | ENGINEER | OPERATOR | VIEWER
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id])
+  auditLogs AuditLog[]
+
+  @@index([tenantId])
+  @@map("users")
+}
+
+model Location {
+  id        String   @id @default(uuid())
+  tenantId  String
+  code      String
+  name      String
+  siteType  String   @default("BUILDING") // PLANT | BUILDING | CAMPUS | SUBSTATION
+  address   String?
+  city      String?
+  latitude  Float?
+  longitude Float?
+  timezone  String   @default("Asia/Kolkata")
+  createdAt DateTime @default(now())
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id])
+  clusters Cluster[]
+
+  @@unique([tenantId, code])
+  @@map("locations")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  tenantId   String
+  userId     String?
+  action     String
+  entityType String
+  entityId   String
+  details    Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User?  @relation(fields: [userId], references: [id])
+
+  @@index([tenantId, createdAt])
+  @@map("audit_logs")
+}
+
+// ============================================================================
+// SCREEN 10: HARDWARE MODEL & PIN MAPPING STUDIO
+// ============================================================================
+
+model HardwareModel {
+  id            String   @id @default(uuid())
+  modelCode     String   @unique
+  name          String
+  mcuFamily     String   // ESP32-WROOM-32 | ESP32-WROVER | ESP32-S3-WROOM | ESP32-C6
+  pcbRevision   String
+  pinMapVersion Int      @default(1)
+  i2cFreqHz     Int      @default(100000)
+  description   String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  pinMappings  HardwarePinMapping[]
+  i2cExpanders HardwareI2cExpander[]
+  clusters     Cluster[]
+
+  @@map("hardware_models")
+}
+
+model HardwarePinMapping {
+  id              String  @id @default(uuid())
+  hardwareModelId String
+  pinNumber       Int
+  gpioName        String
+  gpioNum         Int?
+  directionMode   String
+  busFunction     String
+  dataType        String
+  logicalTag      String  @default("")
+  circuitUse      String  @default("")
+  activeLogic     String  @default("ACTIVE_HIGH")
+  defaultState    String  @default("FLOAT")
+  notes           String?
+
+  hardwareModel HardwareModel @relation(fields: [hardwareModelId], references: [id], onDelete: Cascade)
+
+  @@unique([hardwareModelId, pinNumber])
+  @@map("hardware_pin_mappings")
+}
+
+model HardwareI2cExpander {
+  id              String  @id @default(uuid())
+  hardwareModelId String
+  chipAlias       String
+  chipType        String  // PCF8574 | PCF8574A | PCF8575 | ADS1115 | ADS1015
+  i2cBus          Int     @default(0)
+  i2cHexAddr      String
+  intGpio         Int?
+  pgaGain         String?
+  dataRateSps     Int?
+  channelMapJson  Json
+
+  hardwareModel HardwareModel @relation(fields: [hardwareModelId], references: [id], onDelete: Cascade)
+
+  @@unique([hardwareModelId, i2cBus, i2cHexAddr])
+  @@map("hardware_i2c_expanders")
+}
+
+// ============================================================================
+// SCREEN 2 & 11-14: CLUSTERS & PROTOCOL COMMUNICATION PROFILES
+// ============================================================================
+
+model Cluster {
+  gatewayUuid             String    @id @default(uuid())
+  tenantId                String
+  locationId              String
+  hardwareModelId         String
+  name                    String
+  hwId                    String    @unique
+  status                  String    @default("OFFLINE") // ONLINE | OFFLINE | PENDING_APPROVAL
+  isVirtualLocalServer    Boolean   @default(false)
+  networkMode             String    @default("ETHERNET") // WIFI | 4G_LTE | ETHERNET
+  wifiSsid                String?
+  wifiPasswordEncrypted   String?
+  cellularApn             String?
+  enabledProtocols        String[]  @default(["MODBUS_RTU", "ONBOARD_IO"])
+  maxSubDevices           Int       @default(32)
+  mqttSaveIntervalSec     Int       @default(30)
+  healthReportIntervalSec Int       @default(300)
+  enableOnboardIo         Boolean   @default(true)
+  enableLocalRuleEngine   Boolean   @default(true)
+  scheduledRestartTime    String?
+  customTopicsJson        Json?
+  settingsVersion         Int       @default(1)
+  pinMapVersion           Int       @default(1)
+  appliedSettingsVersion  Int       @default(0)
+  appliedPinMapVersion    Int       @default(0)
+  resyncRequired          Boolean   @default(true)
+  pinmapResyncRequired    Boolean   @default(true)
+  hwCount                 Int       @default(0)
+  lastSeenAt              DateTime?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id])
+  location      Location      @relation(fields: [locationId], references: [id])
+  hardwareModel HardwareModel @relation(fields: [hardwareModelId], references: [id])
+
+  commProfiles   ClusterCommProfile[]
+  devices        Device[]
+  localRules     LocalRule[]
+  healthLatest   DeviceHealthLatest?
+  healthHistory  DeviceHealthHistory[]
+  commands       DeviceCommand[]
+  opcUaEndpoints OpcUaEndpoint[]
+  otaTargets     OtaDeploymentTarget[]
+  diagnostics    ProtocolDiagnostic[]
+  alarms         AlarmEvent[]
+
+  @@index([tenantId, locationId])
+  @@index([status])
+  @@map("clusters")
+}
+
+model ClusterCommProfile {
+  id           String   @id @default(uuid())
+  clusterUuid  String
+  protocolType String   // MODBUS_RTU | MODBUS_TCP | BACNET_IP | BACNET_MSTP | OPC_UA
+  enabled      Boolean  @default(true)
+  hwUartRef    String?  // e.g., RS485_1
+  configJson   Json
+  commVersion  Int      @default(1)
+  updatedAt    DateTime @updatedAt
+
+  cluster Cluster  @relation(fields: [clusterUuid], references: [gatewayUuid], onDelete: Cascade)
+  devices Device[]
+
+  @@unique([clusterUuid, protocolType])
+  @@map("cluster_comm_profiles")
+}
+
+// ============================================================================
+// SCREEN 4 & 5: DEVICE TEMPLATES, MODULES, EVENT FIELDS & BIT SECTIONS
+// ============================================================================
+
+model DeviceTemplate {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  category    String   // Energy Meter | AHU | Chiller | DG Set | IO Controller | PLC / Production Machine
+  protocol    String   // MODBUS_RTU | MODBUS_TCP | BACNET_IP | BACNET_MSTP | OPC_UA | ONBOARD_IO | THIRD_PARTY
+  version     Int      @default(1)
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant  Tenant           @relation(fields: [tenantId], references: [id])
+  modules TemplateModule[]
+  devices Device[]
+
+  @@index([tenantId])
+  @@map("device_templates")
+}
+
+model TemplateModule {
+  id                     String   @id @default(uuid())
+  templateId             String
+  modNumber              Int
+  name                   String
+  moduleType             String   // MODBUS_RTU | MODBUS_TCP | BACNET | OPC_UA | ONBOARD_IO
+  subType                String?
+  pollIntervalSec        Int      @default(5)
+  mqttPublishIntervalSec Int      @default(30)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  template DeviceTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  fields   EventField[]
+
+  @@unique([templateId, modNumber])
+  @@map("template_modules")
+}
+
+model EventField {
+  id                String   @id @default(uuid())
+  moduleId          String
+  addressMode       String   // FC1..FC16 | DIRECT_GPIO | PCF_CH | ADS_CH | AI..MSV | NS
+  registerOrKey     String   // e.g. "3,4196" | "DI_1" | "AV:101:Present_Value" | "s=Line1.Temp_PV"
+  fieldName         String
+  displayName       String
+  unit              String?
+  isBoolean         Boolean  @default(false)
+  byteSize          Int      @default(2)
+  isIeeeFloat       Boolean  @default(false)
+  isSigned          Boolean  @default(false)
+  endianness        String   @default("ABCD")
+  bitSectionFlag    Boolean  @default(false)
+  multiplier        Float    @default(1.0)
+  customFunction    String?
+  covThreshold      Float    @default(0.0)
+  isCommand         Boolean  @default(false)
+  commandOptionsJson Json?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  module           TemplateModule            @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  bitSections      BitSection[]
+  endpointMappings ProtocolEndpointMapping[]
+
+  @@unique([moduleId, fieldName])
+  @@map("event_fields")
+}
+
+model BitSection {
+  id              String @id @default(uuid())
+  eventFieldId    String
+  startBit        Int
+  bitLength       Int
+  fieldName       String
+  displayName     String
+  stateLabelsJson Json?
+
+  eventField EventField @relation(fields: [eventFieldId], references: [id], onDelete: Cascade)
+
+  @@map("bit_sections")
+}
+
+// ============================================================================
+// SCREEN 3 & 14: SUB-DEVICES, PROTOCOL BINDINGS & THIRD-PARTY MQTT
+// ============================================================================
+
+model Device {
+  deviceUuid              String    @id @default(uuid())
+  clusterUuid             String
+  templateId              String
+  commProfileId           String?
+  onboardingMode          String    // NATIVE | LAN_BMS | THIRD_PARTY
+  hwId                    String?
+  name                    String
+  saveIntervalOverrideSec Int?
+  protocolBindingJson     Json?
+  settingsVersion         Int       @default(1)
+  resyncRequired          Boolean   @default(true)
+  status                  String    @default("OFFLINE")
+  lastSeenAt              DateTime?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  cluster     Cluster             @relation(fields: [clusterUuid], references: [gatewayUuid], onDelete: Cascade)
+  template    DeviceTemplate      @relation(fields: [templateId], references: [id])
+  commProfile ClusterCommProfile? @relation(fields: [commProfileId], references: [id])
+
+  endpointMappings      ProtocolEndpointMapping[]
+  thirdPartyCredentials ThirdPartyCredential?
+  thirdPartyMappings    ThirdPartyMapping[]
+  commands              DeviceCommand[]
+
+  @@index([clusterUuid])
+  @@map("devices")
+}
+
+model ProtocolEndpointMapping {
+  id               String  @id @default(uuid())
+  deviceUuid       String
+  eventFieldId     String
+  protocolType     String
+  remoteAddressKey String  // e.g. NodeId "ns=2;s=Line1.Temp" or BACnet "AI:101" or TCP target
+  acquisitionMode  String  @default("POLL") // POLL | COV | SUBSCRIPTION
+  samplingMs       Int     @default(1000)
+  publishingMs     Int     @default(1000)
+  queueSize        Int     @default(10)
+  deadbandType     String  @default("NONE") // NONE | ABSOLUTE | PERCENT
+  deadbandValue    Float   @default(0)
+  bacnetPriority   Int     @default(8)
+  isWriteCommand   Boolean @default(false)
+
+  device     Device     @relation(fields: [deviceUuid], references: [deviceUuid], onDelete: Cascade)
+  eventField EventField @relation(fields: [eventFieldId], references: [id], onDelete: Cascade)
+
+  @@map("protocol_endpoint_mappings")
+}
+
+model ThirdPartyCredential {
+  id             String   @id @default(uuid())
+  deviceUuid     String   @unique
+  mqttUsername   String   @unique
+  passwordHash   String
+  ingestionTopic String
+  payloadFormat  String   @default("JSON") // JSON | HEX | CSV
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  device Device @relation(fields: [deviceUuid], references: [deviceUuid], onDelete: Cascade)
+
+  @@map("third_party_credentials")
+}
+
+model ThirdPartyMapping {
+  id                String @id @default(uuid())
+  deviceUuid        String
+  incomingPath      String
+  templateFieldName String
+  mappingType       String @default("JSONPATH") // JSONPATH | KEY | HEX_OFFSET | CSV_INDEX
+
+  device Device @relation(fields: [deviceUuid], references: [deviceUuid], onDelete: Cascade)
+
+  @@map("third_party_mappings")
+}
+
+model OpcUaEndpoint {
+  id                    String    @id @default(uuid())
+  clusterUuid           String
+  profileName           String
+  endpointUrl           String
+  collectorTarget       String    @default("LOCAL_SERVER") // LOCAL_SERVER | CLOUD_TUNNEL
+  securityPolicy        String    @default("Basic256Sha256")
+  messageSecurityMode   String    @default("SignAndEncrypt")
+  authType              String    @default("ANONYMOUS") // ANONYMOUS | USERNAME | X509
+  usernameEncrypted     String?
+  passwordEncrypted     String?
+  clientCertPem         String?
+  clientKeyEncrypted    String?
+  serverCertThumbprint  String?
+  serverCertExpiry      DateTime?
+  serverCertTrusted     Boolean   @default(false)
+  sessionTimeoutMs      Int       @default(60000)
+  keepAliveIntervalMs   Int       @default(10000)
+  reconnectBackoffSec   Int       @default(5)
+  maxNodesPerRead       Int       @default(64)
+  sessionState          String    @default("DISCONNECTED") // ACTIVE | RECONNECTING | AUTH_FAILED | DISCONNECTED
+  lastError             String?
+  updatedAt             DateTime  @updatedAt
+
+  cluster Cluster @relation(fields: [clusterUuid], references: [gatewayUuid], onDelete: Cascade)
+
+  @@map("opcua_endpoints")
+}
+
+// ============================================================================
+// SCREEN 6, 7, 8 & DIAGNOSTICS
+// ============================================================================
+
+model LocalRule {
+  id                String   @id @default(uuid())
+  clusterUuid       String
+  name              String
+  active            Boolean  @default(true)
+  holdDebounceSec   Int      @default(0)
+  emitPriorityEvent Boolean  @default(false)
+  combinator        String   @default("AND") // AND | OR
+  conditionTreeJson Json
+  consequencesJson  Json
+  ruleVersion       Int      @default(1)
+  syncedVersion     Int      @default(0)
+  syncStatus        String   @default("PENDING") // PUSHED | PENDING
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  cluster Cluster @relation(fields: [clusterUuid], references: [gatewayUuid], onDelete: Cascade)
+
+  @@index([clusterUuid])
+  @@map("local_rules")
+}
+
+model DeviceHealthLatest {
+  clusterUuid               String   @id
+  totalFreeRamKb            Int      @default(0)
+  psramFreeKb               Int      @default(0)
+  internalDramFreeKb        Int      @default(0)
+  sdCardMounted             Boolean  @default(false)
+  sdFreeSpaceMb             Float    @default(0)
+  sdFreeSpacePct            Float    @default(0)
+  pendingOfflineEvents      Int      @default(0)
+  eventsDbStatus            String   @default("UNKNOWN")
+  batteryVoltageMv          Int      @default(0)
+  batteryPct                Float    @default(0)
+  networkMode               String   @default("ETHERNET")
+  signalRssiDbm             Int      @default(0)
+  ipAddress                 String?
+  apn                       String?
+  activeProtocolsStatusJson Json?
+  firmwareVersion           String?
+  hardwareModelCode         String?
+  appliedPinMapVersion      Int      @default(0)
+  i2cDetectedAddressesJson  Json?
+  uptimeSec                 Int      @default(0)
+  restartCounter            Int      @default(0)
+  lastRestartReason         String?
+  scheduledRestartTime      String?
+  gpsLat                    Float?
+  gpsLng                    Float?
+  updatedAt                 DateTime @updatedAt
+
+  cluster Cluster @relation(fields: [clusterUuid], references: [gatewayUuid], onDelete: Cascade)
+
+  @@map("device_health_latest")
+}
+
+model DeviceHealthHistory {
+  id                 String   @id @default(uuid())
+  clusterUuid        String
+  internalDramFreeKb Int
+  totalFreeRamKb     Int
+  signalRssiDbm      Int
+  sdFreeSpacePct     Float
+  pendingOfflineEvents Int
+  recordedAt         DateTime @default(now())
+
+  cluster Cluster @relation(fields: [clusterUuid], references: [gatewayUuid], onDelete: Cascade)
+
+  @@index([clusterUuid, recordedAt])
+  @@map("device_health_history")
+}
+
+model DeviceCommand {
+  id             String    @id @default(uuid())
+  clusterUuid    String
+  deviceUuid     String?
+  userId         String?
+  userEmail      String?
+  action         String
+  payloadJson    Json
+  status         String    @default("QUEUED") // QUEUED | SENT | ACKED | TIMEOUT
+  ackPayloadJson Json?
+  latencyMs      Int?
+  createdAt      DateTime  @default(now())
+  ackedAt        DateTime?
+
+  cluster Cluster @relation(fields: [clusterUuid], references: [gatewayUuid], onDelete: Cascade)
+  device  Device? @relation(fields: [deviceUuid], references: [deviceUuid], onDelete: SetNull)
+
+  @@index([clusterUuid, createdAt])
+  @@map("device_commands")
+}
+
+model OtaRelease {
+  id                   String   @id @default(uuid())
+  tenantId             String
+  version              String
+  mcuArch              String   // ESP32-D0WD | ESP32-S3
+  fileName             String
+  filePath             String
+  fileSizeBytes        Int
+  sha256Checksum       String
+  compatibleModelCodes String[]
+  releaseNotes         String?
+  createdAt            DateTime @default(now())
+
+  tenant      Tenant          @relation(fields: [tenantId], references: [id])
+  deployments OtaDeployment[]
+
+  @@map("ota_releases")
+}
+
+model OtaDeployment {
+  id              String   @id @default(uuid())
+  releaseId       String
+  batchSize       Int      @default(10)
+  status          String   @default("IN_PROGRESS") // IN_PROGRESS | COMPLETED | PAUSED | FAILED
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  release OtaRelease            @relation(fields: [releaseId], references: [id])
+  targets OtaDeploymentTarget[]
+
+  @@map("ota_deployments")
+}
+
+model OtaDeploymentTarget {
+  id             String   @id @default(uuid())
+  deploymentId   String
+  clusterUuid    String
+  currentVersion String?
+  targetVersion  String
+  status         String   @default("PENDING") // PENDING | DOWNLOADING | INSTALLED | ROLLED_BACK | FAILED
+  progressPct    Int      @default(0)
+  errorMessage   String?
+  updatedAt      DateTime @updatedAt
+
+  deployment OtaDeployment @relation(fields: [deploymentId], references: [id], onDelete: Cascade)
+  cluster    Cluster       @relation(fields: [clusterUuid], references: [gatewayUuid], onDelete: Cascade)
+
+  @@unique([deploymentId, clusterUuid])
+  @@map("ota_deployment_targets")
+}
+
+model ProtocolDiagnostic {
+  id             String   @id @default(uuid())
+  clusterUuid    String
+  protocolType   String
+  targetKey      String
+  socketState    String   @default("CONNECTED") // CONNECTED | RECONNECTING | REFUSED
+  avgRttMs       Float    @default(0)
+  requestsPerMin Int      @default(0)
+  crcErrorCount  Int      @default(0)
+  timeoutPct     Float    @default(0)
+  lastError      String?
+  updatedAt      DateTime @updatedAt
+
+  cluster Cluster @relation(fields: [clusterUuid], references: [gatewayUuid], onDelete: Cascade)
+
+  @@unique([clusterUuid, protocolType, targetKey])
+  @@map("protocol_diagnostics")
+}
+
+model AlarmEvent {
+  id           String    @id @default(uuid())
+  clusterUuid  String
+  deviceUuid   String?
+  severity     String    @default("WARNING") // INFO | WARNING | CRITICAL
+  source       String    // HEALTH_DRAM | RULE_ENGINE | PROTOCOL | OFFLINE
+  message      String
+  acknowledged Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  resolvedAt   DateTime?
+
+  cluster Cluster @relation(fields: [clusterUuid], references: [gatewayUuid], onDelete: Cascade)
+
+  @@index([clusterUuid, acknowledged, createdAt])
+  @@map("alarm_events")
+}
