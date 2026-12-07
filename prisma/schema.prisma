@@ -91,11 +91,12 @@ model HardwareModel {
   id            String   @id @default(uuid())
   modelCode     String   @unique
   name          String
-  mcuFamily     String   // ESP32-WROOM-32 | ESP32-WROVER | ESP32-S3-WROOM | ESP32-C6
+  mcuFamily     String   // ESP32-WROOM-32 | ESP32-WROVER | ESP32-S3-WROOM | ESP32-C6 | Linux-Based Industrial IoT Gateway
   pcbRevision   String
   pinMapVersion Int      @default(1)
   i2cFreqHz     Int      @default(100000)
   description   String?
+  gatewayConfigJson Json?
   isActive      Boolean  @default(true)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

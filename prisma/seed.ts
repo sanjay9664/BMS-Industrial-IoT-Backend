@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
-import { REFERENCE_SOCHIOT_CDI_R21_PINS } from '@sochiot/shared';
+import { DEFAULT_LINUX_GATEWAY_CONFIG, REFERENCE_SOCHIOT_CDI_R21_PINS } from '@sochiot/shared';
 
 const prisma = new PrismaClient();
 
@@ -135,6 +135,33 @@ async function main() {
       ],
     });
   }
+
+  // 4b. Pre-seeded Linux-Based Industrial IoT Gateway Hardware Model (OpenWrt, no bare GPIO pins)
+  await prisma.hardwareModel.upsert({
+    where: { modelCode: 'HASHSTUDIOZ_LINUX_GW_V1' },
+    update: {
+      gatewayConfigJson: DEFAULT_LINUX_GATEWAY_CONFIG as any,
+    },
+    create: {
+      id: '44444444-4444-4444-8444-444444444402',
+      modelCode: 'HASHSTUDIOZ_LINUX_GW_V1',
+      name: 'Linux-Based Industrial IoT Gateway',
+      mcuFamily: 'Linux-Based Industrial IoT Gateway',
+      pcbRevision: 'Rev 1.0',
+      pinMapVersion: 1,
+      i2cFreqHz: 100000,
+      gatewayConfigJson: DEFAULT_LINUX_GATEWAY_CONFIG as any,
+      description:
+        'Embedded Linux / OpenWrt Industrial IoT Gateway (128 MB RAM, RS-485 up to 30 Modbus slaves, 10/100 LAN/WAN, 4G LTE Cat 1/4, OpenVPN, TLS 1.3)',
+    },
+  });
+
+  // Ensure Linux-Based Industrial IoT Gateway models never retain bare MCU GPIO pin rows
+  await prisma.hardwarePinMapping.deleteMany({
+    where: {
+      hardwareModel: { mcuFamily: 'Linux-Based Industrial IoT Gateway' },
+    },
+  });
 
   // 5. Reference Device Templates (Energy Meter Modbus RTU & AHU BACnet)
   const emTemplate = await prisma.deviceTemplate.upsert({
@@ -277,7 +304,7 @@ async function main() {
       hwId: '20e7c8e7df3c',
       status: 'ONLINE',
       networkMode: 'ETHERNET',
-      enabledProtocols: ['MODBUS_RTU', 'MODBUS_TCP', 'BACNET_IP', 'OPC_UA', 'ONBOARD_IO'],
+      enabledProtocols: ['MODBUS_RTU', 'ONBOARD_IO'],
       settingsVersion: 5,
       pinMapVersion: 3,
       appliedSettingsVersion: 5,

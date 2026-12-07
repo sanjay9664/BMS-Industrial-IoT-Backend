@@ -26,6 +26,7 @@ hardwareModelRouter.post('/', requireRole('ADMIN', 'ENGINEER'), async (req, res,
       i2cFreqHz: req.body.i2cFreqHz,
       pins: req.body.pins,
       expanders: req.body.expanders,
+      gatewayConfig: req.body.gatewayConfig,
     });
     await recordAuditLog({
       tenantId: req.auth!.tenantId,
