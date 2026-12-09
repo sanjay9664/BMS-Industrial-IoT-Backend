@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.hardwareModelService = exports.HardwareModelService = void 0;
-const shared_1 = require("@sochiot/shared");
+const shared_1 = require("../../shared");
 const prisma_1 = require("../../database/prisma");
 const errors_1 = require("../../common/errors");
 const resync_service_1 = require("../synchronization/resync.service");
@@ -35,21 +35,29 @@ class HardwareModelService {
             throw new errors_1.AppError(409, 'MODEL_CODE_EXISTS', `Model code "${data.modelCode}" already exists`);
         }
         const mcuDef = shared_1.MCU_DEFINITIONS[data.mcuFamily];
-        const defaultPins = data.pins && data.pins.length > 0
-            ? data.pins
-            : mcuDef.pins.map((p) => ({
-                pinNumber: p.pinNumber,
-                gpioName: p.gpioName,
-                gpioNum: p.gpioNum,
-                directionMode: p.inputOnly ? 'INPUT_ONLY' : 'PASSIVE',
-                busFunction: p.gpioName === 'GND' ? 'GND' : p.gpioName === '3V3' ? '3V3' : p.gpioName === 'EN' ? 'RESET' : 'NOT USE',
-                dataType: 'PASSIVE',
-                logicalTag: '',
-                circuitUse: '',
-                activeLogic: 'ACTIVE_HIGH',
-                defaultState: 'FLOAT',
-            }));
-        const expanders = data.expanders || [];
+        const hasPinMatrix = mcuDef.hasPinMatrix !== false;
+        const defaultPins = !hasPinMatrix
+            ? []
+            : data.pins && data.pins.length > 0
+                ? data.pins
+                : mcuDef.defaultPins && mcuDef.defaultPins.length > 0
+                    ? mcuDef.defaultPins.map((p) => ({ ...p }))
+                    : mcuDef.pins.map((p) => ({
+                        pinNumber: p.pinNumber,
+                        gpioName: p.gpioName,
+                        gpioNum: p.gpioNum,
+                        directionMode: p.inputOnly ? 'INPUT_ONLY' : 'PASSIVE',
+                        busFunction: p.gpioName === 'GND' ? 'GND' : p.gpioName === '3V3' ? '3V3' : p.gpioName === 'EN' ? 'RESET' : 'NOT USE',
+                        dataType: 'PASSIVE',
+                        logicalTag: '',
+                        circuitUse: '',
+                        activeLogic: 'ACTIVE_HIGH',
+                        defaultState: 'FLOAT',
+                    }));
+        const expanders = hasPinMatrix ? data.expanders || [] : [];
+        const gatewayConfigJson = !hasPinMatrix
+            ? { ...shared_1.DEFAULT_LINUX_GATEWAY_CONFIG, ...(data.gatewayConfig || {}) }
+            : undefined;
         const validation = (0, shared_1.validateHardwarePinMap)(data.mcuFamily, defaultPins, expanders);
         if (!validation.valid) {
             throw new errors_1.AppError(400, 'PIN_VALIDATION_FAILED', 'Hardware pin map validation failed', validation);
@@ -62,6 +70,7 @@ class HardwareModelService {
                 pcbRevision: data.pcbRevision,
                 description: data.description,
                 i2cFreqHz: data.i2cFreqHz ?? 100000,
+                ...(gatewayConfigJson ? { gatewayConfigJson: gatewayConfigJson } : {}),
                 pinMappings: {
                     create: defaultPins.map((p) => ({
                         pinNumber: p.pinNumber,
@@ -99,38 +108,46 @@ class HardwareModelService {
     }
     async update(id, data) {
         const model = await this.getById(id);
-        const pinsToValidate = data.pins ??
-            model.pinMappings.map((p) => ({
-                pinNumber: p.pinNumber,
-                gpioName: p.gpioName,
-                gpioNum: p.gpioNum,
-                directionMode: p.directionMode,
-                busFunction: p.busFunction,
-                dataType: p.dataType,
-                logicalTag: p.logicalTag,
-                circuitUse: p.circuitUse,
-                activeLogic: p.activeLogic,
-                defaultState: p.defaultState,
-                notes: p.notes ?? undefined,
-            }));
-        const expandersToValidate = data.expanders ??
-            model.i2cExpanders.map((e) => ({
-                chipAlias: e.chipAlias,
-                chipType: e.chipType,
-                i2cBus: e.i2cBus,
-                i2cHexAddr: e.i2cHexAddr,
-                intGpio: e.intGpio,
-                pgaGain: e.pgaGain,
-                dataRateSps: e.dataRateSps,
-                channelMap: e.channelMapJson || {},
-            }));
+        const hasPinMatrix = shared_1.MCU_DEFINITIONS[model.mcuFamily]?.hasPinMatrix !== false;
+        const pinsToValidate = !hasPinMatrix
+            ? []
+            : data.pins ??
+                model.pinMappings.map((p) => ({
+                    pinNumber: p.pinNumber,
+                    gpioName: p.gpioName,
+                    gpioNum: p.gpioNum,
+                    directionMode: p.directionMode,
+                    busFunction: p.busFunction,
+                    dataType: p.dataType,
+                    logicalTag: p.logicalTag,
+                    circuitUse: p.circuitUse,
+                    activeLogic: p.activeLogic,
+                    defaultState: p.defaultState,
+                    notes: p.notes ?? undefined,
+                }));
+        const expandersToValidate = !hasPinMatrix
+            ? []
+            : data.expanders ??
+                model.i2cExpanders.map((e) => ({
+                    chipAlias: e.chipAlias,
+                    chipType: e.chipType,
+                    i2cBus: e.i2cBus,
+                    i2cHexAddr: e.i2cHexAddr,
+                    intGpio: e.intGpio,
+                    pgaGain: e.pgaGain,
+                    dataRateSps: e.dataRateSps,
+                    channelMap: e.channelMapJson || {},
+                }));
         const validation = (0, shared_1.validateHardwarePinMap)(model.mcuFamily, pinsToValidate, expandersToValidate);
         if (!validation.valid) {
             throw new errors_1.AppError(400, 'PIN_VALIDATION_FAILED', 'Pin conflict validation failed', validation);
         }
-        const pinsOrExpandersChanged = Boolean(data.pins || data.expanders || data.i2cFreqHz !== undefined);
+        const pinsOrExpandersChanged = Boolean(data.pins || data.expanders || data.i2cFreqHz !== undefined || data.gatewayConfig);
         const updated = await prisma_1.prisma.$transaction(async (tx) => {
-            if (data.pins) {
+            if (!hasPinMatrix) {
+                await tx.hardwarePinMapping.deleteMany({ where: { hardwareModelId: id } });
+            }
+            else if (data.pins) {
                 await tx.hardwarePinMapping.deleteMany({ where: { hardwareModelId: id } });
                 await tx.hardwarePinMapping.createMany({
                     data: data.pins.map((p) => ({
@@ -172,6 +189,7 @@ class HardwareModelService {
                     pcbRevision: data.pcbRevision ?? model.pcbRevision,
                     description: data.description !== undefined ? data.description : model.description,
                     i2cFreqHz: data.i2cFreqHz ?? model.i2cFreqHz,
+                    ...(data.gatewayConfig ? { gatewayConfigJson: data.gatewayConfig } : {}),
                     pinMapVersion: pinsOrExpandersChanged ? { increment: 1 } : undefined,
                 },
                 include: {

@@ -7,7 +7,7 @@ import {
   McuFamily,
   PinMappingRow,
   validateHardwarePinMap,
-} from '@sochiot/shared';
+} from '../../shared';
 import { prisma } from '../../database/prisma';
 import { AppError } from '../../common/errors';
 import { resyncService } from '../synchronization/resync.service';

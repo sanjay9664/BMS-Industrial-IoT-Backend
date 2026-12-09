@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import ExcelJS from 'exceljs';
 import { getParam } from '../../common/http';
-import { decodeEventField, Endianness, EventFieldConfig } from '@sochiot/shared';
+import { decodeEventField, Endianness, EventFieldConfig } from '../../shared';
 import { prisma } from '../../database/prisma';
 import { getRawEventsCollection, RawEventDocument } from '../../database/mongo';
 import { requireAuth } from '../../middleware/auth.middleware';

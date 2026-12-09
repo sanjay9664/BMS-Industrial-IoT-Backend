@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import dgram from 'dgram';
 import net from 'net';
-import { MODBUS_EXCEPTION_CODES } from '@sochiot/shared';
+import { MODBUS_EXCEPTION_CODES } from '../../shared';
 import { prisma } from '../../database/prisma';
 import { AppError } from '../../common/errors';
 import { encryptSecret } from '../../common/crypto';

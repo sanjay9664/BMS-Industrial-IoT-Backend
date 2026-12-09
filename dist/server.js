@@ -34,9 +34,16 @@ async function bootstrap() {
     void (0, bulkWorker_1.startBulkEventsWorker)().catch((err) => logger_1.logger.warn({ err }, 'Bulk worker skipped'));
     void (0, thirdPartyWorker_1.startThirdPartyWorker)().catch((err) => logger_1.logger.warn({ err }, '3rd-party worker skipped'));
     (0, collectorWorker_1.startProtocolCollectors)();
-    server.listen(env_1.env.BACKEND_PORT, env_1.env.BACKEND_HOST, () => {
+    const onListen = () => {
         logger_1.logger.info({ port: env_1.env.BACKEND_PORT, host: env_1.env.BACKEND_HOST, serverMode: env_1.env.SERVER_MODE }, 'SochIoT BMS Backend Server listening');
-    });
+    };
+    // Use dual-stack binding when host is wildcard '0.0.0.0' so IPv6 localhost (::1) on Windows also resolves immediately
+    if (!env_1.env.BACKEND_HOST || env_1.env.BACKEND_HOST === '0.0.0.0') {
+        server.listen(env_1.env.BACKEND_PORT, onListen);
+    }
+    else {
+        server.listen(env_1.env.BACKEND_PORT, env_1.env.BACKEND_HOST, onListen);
+    }
     const shutdown = async () => {
         logger_1.logger.info('Graceful shutdown initiated...');
         (0, liveWorker_1.stopLiveIngestionWorker)();

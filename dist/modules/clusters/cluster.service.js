@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.clusterService = exports.ClusterService = void 0;
-const shared_1 = require("@sochiot/shared");
+const shared_1 = require("../../shared");
 const prisma_1 = require("../../database/prisma");
 const crypto_1 = require("../../common/crypto");
 const errors_1 = require("../../common/errors");
@@ -10,7 +10,25 @@ const resync_service_1 = require("../synchronization/resync.service");
 const env_1 = require("../../config/env");
 const redis_1 = require("../../database/redis");
 class ClusterService {
-    async list(tenantId, filters) {
+    sanitizeCluster(cluster, role) {
+        const { wifiPasswordEncrypted, ...safeCluster } = cluster;
+        const canViewWifiSecret = role === 'ADMIN' || role === 'ENGINEER';
+        let wifiPassword = null;
+        if (wifiPasswordEncrypted && canViewWifiSecret) {
+            try {
+                wifiPassword = (0, crypto_1.decryptSecret)(wifiPasswordEncrypted);
+            }
+            catch {
+                wifiPassword = null;
+            }
+        }
+        return {
+            ...safeCluster,
+            hasWifiPassword: Boolean(wifiPasswordEncrypted),
+            wifiPassword,
+        };
+    }
+    async list(tenantId, filters, role) {
         const page = Math.max(1, Number(filters.page || 1));
         const pageSize = Math.min(100, Math.max(1, Number(filters.pageSize || 20)));
         const where = { tenantId };
@@ -54,9 +72,14 @@ class ClusterService {
             }),
             prisma_1.prisma.cluster.count({ where }),
         ]);
-        return { items, total, page, pageSize };
+        return {
+            items: items.map((c) => this.sanitizeCluster(c, role)),
+            total,
+            page,
+            pageSize,
+        };
     }
-    async getByUuid(tenantId, uuid) {
+    async getByUuid(tenantId, uuid, role) {
         const cluster = await prisma_1.prisma.cluster.findFirst({
             where: { gatewayUuid: uuid, tenantId },
             include: {
@@ -71,12 +94,7 @@ class ClusterService {
         });
         if (!cluster)
             throw new errors_1.AppError(404, 'CLUSTER_NOT_FOUND', 'Cluster not found');
-        // Never expose encrypted WiFi password
-        const { wifiPasswordEncrypted, ...safeCluster } = cluster;
-        return {
-            ...safeCluster,
-            hasWifiPassword: Boolean(wifiPasswordEncrypted),
-        };
+        return this.sanitizeCluster(cluster, role);
     }
     async create(tenantId, rawBody) {
         const body = shared_1.createClusterSchema.parse(rawBody);

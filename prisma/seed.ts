@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
-import { DEFAULT_LINUX_GATEWAY_CONFIG, REFERENCE_SOCHIOT_CDI_R21_PINS } from '@sochiot/shared';
+import { DEFAULT_LINUX_GATEWAY_CONFIG, REFERENCE_SOCHIOT_CDI_R21_PINS } from '../src/shared';
 
 const prisma = new PrismaClient();
 

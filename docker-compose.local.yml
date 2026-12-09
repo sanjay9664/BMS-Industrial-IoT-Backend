@@ -1,0 +1,57 @@
+# Local On-Premise Offline-First Deployment Override
+# Usage: docker compose -f docker-compose.yml -f docker-compose.local.yml up -d
+services:
+  backend:
+    environment:
+      SERVER_MODE: LOCAL_ON_PREM
+      CLOUD_BRIDGE_ENABLED: ${CLOUD_BRIDGE_ENABLED:-true}
+      CLOUD_BRIDGE_HOST: ${CLOUD_BRIDGE_HOST:-bms.sochiot.com}
+      CLOUD_BRIDGE_PORT: ${CLOUD_BRIDGE_PORT:-8883}
+      BACNET_UDP_PORT: ${BACNET_UDP_PORT:-47808}
+    # Host network or UDP port mapping for BACnet/IP Who-Is broadcasts on LAN
+    ports:
+      - "4000:4000"
+      - "47808:47808/udp"
+
+  frontend:
+    environment:
+      NEXT_PUBLIC_SERVER_MODE: LOCAL_ON_PREM
+
+  emqx:
+    environment:
+      # Local-to-Cloud MQTT Bridge configuration
+      EMQX_BRIDGES__MQTT__SOCHIOT_CLOUD__ENABLE: ${CLOUD_BRIDGE_ENABLED:-false}
+      EMQX_BRIDGES__MQTT__SOCHIOT_CLOUD__SERVER: "${CLOUD_BRIDGE_HOST:-bms.sochiot.com}:${CLOUD_BRIDGE_PORT:-8883}"
+      EMQX_BRIDGES__MQTT__SOCHIOT_CLOUD__SSL__ENABLE: "true"
+      EMQX_BRIDGES__MQTT__SOCHIOT_CLOUD__USERNAME: ${CLOUD_BRIDGE_USERNAME:-local_site_bridge}
+      EMQX_BRIDGES__MQTT__SOCHIOT_CLOUD__PASSWORD: ${CLOUD_BRIDGE_PASSWORD:-change_me_bridge_password}
+      EMQX_BRIDGES__MQTT__SOCHIOT_CLOUD__EGRESS__REMOTE__TOPIC: "$${topic}"
+      EMQX_BRIDGES__MQTT__SOCHIOT_CLOUD__EGRESS__LOCAL__TOPIC: "event/#"
+
+  # Optional Cloudflare Tunnel for zero-port-forward remote access to Local On-Premise Server
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: sochiot-cloudflared
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+
+  # Optional WireGuard VPN client/server for private industrial site mesh
+  wireguard:
+    image: lscr.io/linuxserver/wireguard:latest
+    container_name: sochiot-wireguard
+    profiles: ["vpn"]
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    environment:
+      PUID: 1000
+      PGID: 1000
+      TZ: Asia/Kolkata
+    volumes:
+      - ./infrastructure/wireguard:/config
+    ports:
+      - "51820:51820/udp"

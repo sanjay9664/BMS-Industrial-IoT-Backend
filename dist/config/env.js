@@ -7,7 +7,6 @@ exports.env = void 0;
 const dotenv_1 = __importDefault(require("dotenv"));
 const path_1 = __importDefault(require("path"));
 dotenv_1.default.config({ path: path_1.default.resolve(process.cwd(), '.env') });
-dotenv_1.default.config({ path: path_1.default.resolve(process.cwd(), '../.env') });
 exports.env = {
     NODE_ENV: process.env.NODE_ENV || 'development',
     SERVER_MODE: (process.env.SERVER_MODE || 'CLOUD_HOSTED'),

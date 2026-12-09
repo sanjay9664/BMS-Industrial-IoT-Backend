@@ -7,7 +7,7 @@ exports.commsService = exports.CommunicationService = void 0;
 const crypto_1 = __importDefault(require("crypto"));
 const dgram_1 = __importDefault(require("dgram"));
 const net_1 = __importDefault(require("net"));
-const shared_1 = require("@sochiot/shared");
+const shared_1 = require("../../shared");
 const prisma_1 = require("../../database/prisma");
 const errors_1 = require("../../common/errors");
 const crypto_2 = require("../../common/crypto");

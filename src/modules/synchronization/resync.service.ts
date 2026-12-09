@@ -1,4 +1,4 @@
-import { buildHwPinMapPayload, McuFamily, PinMappingRow, I2cExpanderConfig } from '@sochiot/shared';
+import { buildHwPinMapPayload, McuFamily, PinMappingRow, I2cExpanderConfig } from '../../shared';
 import { prisma } from '../../database/prisma';
 import { cacheClusterSyncState } from '../../database/redis';
 import { mqttService } from '../../mqtt/mqttService';

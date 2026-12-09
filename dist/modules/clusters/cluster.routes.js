@@ -20,7 +20,7 @@ exports.clusterRouter.get('/', async (req, res, next) => {
             syncState: req.query.syncState,
             page: req.query.page ? Number(req.query.page) : 1,
             pageSize: req.query.pageSize ? Number(req.query.pageSize) : 20,
-        });
+        }, req.auth.role);
         res.json({ success: true, data: result });
     }
     catch (err) {
@@ -47,7 +47,7 @@ exports.clusterRouter.post('/', (0, auth_middleware_1.requireRole)('ADMIN', 'ENG
 exports.clusterRouter.get('/:uuid', async (req, res, next) => {
     try {
         const uuid = (0, http_1.getParam)(req, 'uuid');
-        const cluster = await cluster_service_1.clusterService.getByUuid(req.auth.tenantId, uuid);
+        const cluster = await cluster_service_1.clusterService.getByUuid(req.auth.tenantId, uuid, req.auth.role);
         res.json({ success: true, data: cluster });
     }
     catch (err) {

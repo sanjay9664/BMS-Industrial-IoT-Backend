@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.resyncService = exports.ResyncService = void 0;
-const shared_1 = require("@sochiot/shared");
+const shared_1 = require("../../shared");
 const prisma_1 = require("../../database/prisma");
 const redis_1 = require("../../database/redis");
 const mqttService_1 = require("../../mqtt/mqttService");

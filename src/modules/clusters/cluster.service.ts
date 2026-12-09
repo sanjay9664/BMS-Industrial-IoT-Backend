@@ -1,4 +1,4 @@
-import { createClusterSchema } from '@sochiot/shared';
+import { createClusterSchema } from '../../shared';
 import { prisma } from '../../database/prisma';
 import { decryptSecret, encryptSecret } from '../../common/crypto';
 import { AppError } from '../../common/errors';

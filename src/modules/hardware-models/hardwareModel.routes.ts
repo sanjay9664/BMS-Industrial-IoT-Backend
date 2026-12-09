@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { createHardwareModelSchema } from '@sochiot/shared';
+import { createHardwareModelSchema } from '../../shared';
 import { getParam } from '../../common/http';
 import { requireAuth, requireRole } from '../../middleware/auth.middleware';
 import { recordAuditLog } from '../../middleware/audit.middleware';

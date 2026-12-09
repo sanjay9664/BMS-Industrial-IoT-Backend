@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.hardwareModelRouter = void 0;
 const express_1 = require("express");
 const zod_1 = require("zod");
-const shared_1 = require("@sochiot/shared");
+const shared_1 = require("../../shared");
 const http_1 = require("../../common/http");
 const auth_middleware_1 = require("../../middleware/auth.middleware");
 const audit_middleware_1 = require("../../middleware/audit.middleware");
@@ -27,6 +27,7 @@ exports.hardwareModelRouter.post('/', (0, auth_middleware_1.requireRole)('ADMIN'
             i2cFreqHz: req.body.i2cFreqHz,
             pins: req.body.pins,
             expanders: req.body.expanders,
+            gatewayConfig: req.body.gatewayConfig,
         });
         await (0, audit_middleware_1.recordAuditLog)({
             tenantId: req.auth.tenantId,

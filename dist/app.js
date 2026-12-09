@@ -30,9 +30,22 @@ const events_routes_1 = require("./modules/events/events.routes");
 const ota_routes_1 = require("./modules/ota/ota.routes");
 function createApp() {
     const app = (0, express_1.default)();
-    app.use((0, helmet_1.default)());
+    const allowedOrigins = env_1.env.CORS_ORIGIN.split(',')
+        .map((o) => o.trim())
+        .filter(Boolean);
+    app.use((0, helmet_1.default)({
+        crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }));
     app.use((0, cors_1.default)({
-        origin: env_1.env.CORS_ORIGIN.split(','),
+        origin: (origin, callback) => {
+            if (!origin)
+                return callback(null, true);
+            if (allowedOrigins.includes(origin) ||
+                /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(origin)) {
+                return callback(null, true);
+            }
+            return callback(new Error(`Origin ${origin} not allowed by CORS`));
+        },
         credentials: true,
     }));
     app.use(express_1.default.json({ limit: '5mb' }));

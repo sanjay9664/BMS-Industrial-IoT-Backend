@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.templateService = exports.TemplateService = void 0;
-const shared_1 = require("@sochiot/shared");
+const shared_1 = require("../../shared");
 const prisma_1 = require("../../database/prisma");
 const errors_1 = require("../../common/errors");
 const resync_service_1 = require("../synchronization/resync.service");
